@@ -22,7 +22,7 @@ class KnowledgeModelTests(unittest.TestCase):
         self.assertEqual([PROJECTS[key]["number"] for key in PROJECT_ORDER], [f"{number:02}" for number in range(1, 10)])
         self.assertEqual(
             [key for key in PROJECT_ORDER if PROJECTS[key]["my_contribution"]],
-            ["skillsense", "agentic-cad"],
+            PROJECT_ORDER,
         )
 
     def test_had_alias_resolves_and_unknown_fields_are_empty(self):
@@ -40,14 +40,14 @@ class KnowledgeModelTests(unittest.TestCase):
                 for item in values:
                     if isinstance(item, str):
                         self.assertNotRegex(item.casefold(), r"not documented|no further description is documented|not specified in the archive")
-        for key in ("technical", "challenge", "lesson", "known_limitations"):
+        for key in ("challenge", "lesson"):
             self.assertIsNone(PROJECTS["cryptera-2k26"][key])
-        self.assertEqual(PROJECTS["madev"]["technologies"], [])
+        self.assertEqual(PROJECTS["madev"]["technologies"], ["Omarchy", "Hyprland", "Whimsy", "Fastfetch"])
         self.assertEqual(PROJECTS["madreads"]["status"], "Building")
-        self.assertEqual(PROJECTS["cryptera-2k26"]["technologies"], [])
-        self.assertIsNone(PROJECTS["cryptera-2k26"]["my_contribution"])
-        self.assertIn("only my parts", PROJECTS["cryptera-2k26"]["overview"])
-        self.assertIn("the gym chose a different design", PROJECTS["elevategym"]["overview"])
+        self.assertEqual(PROJECTS["madreads"]["technologies"], [])
+        self.assertTrue(PROJECTS["cryptera-2k26"]["technologies"])
+        self.assertIn("only my contributions", PROJECTS["cryptera-2k26"]["my_contribution"])
+        self.assertIn("different design", PROJECTS["elevategym"]["why"])
 
 
 class ContextSelectionTests(unittest.TestCase):
@@ -99,11 +99,11 @@ class ContextSelectionTests(unittest.TestCase):
         self.assertEqual(chatbot.select_project_ids("What technologies did you use?", interrupted), ["zentromart"])
 
     def test_empty_values_are_not_in_prompt_and_missing_technology_is_direct(self):
-        context = chatbot.build_knowledge_context("What technologies did you use for Cryptera 2K26?")
-        self.assertIn("=== Cryptera2k26 ===", context)
+        context = chatbot.build_knowledge_context("What technologies did you use for MadReads?")
+        self.assertIn("=== MadReads ===", context)
         self.assertNotIn("Technologies:", context)
         self.assertNotIn("None", context)
-        self.assertIn("I don't know which technologies", chatbot.fallback_response("What technologies did you use for Cryptera 2K26?"))
+        self.assertIn("I don't know which technologies", chatbot.fallback_response("What technologies did you use for MadReads?"))
 
     def test_fallback_stays_relevant_and_avoids_archive_language(self):
         intro = chatbot.fallback_response("Tell me about yourself")
@@ -124,13 +124,37 @@ class ContextSelectionTests(unittest.TestCase):
         self.assertEqual(website, answer)
         self.assertIn("bottom", no_project)
 
-    def test_summary_questions_use_concise_project_details_without_llm(self):
+    def test_summary_questions_use_multiple_known_facts_without_llm(self):
         with patch.object(chatbot, "get_llm") as get_llm:
             answer = chatbot.get_response("Tell me about Recover AI.")
         get_llm.assert_not_called()
-        self.assertEqual(answer, PROJECTS["recoverai"]["overview"])
+        self.assertIn(PROJECTS["recoverai"]["overview"], answer)
+        self.assertIn(PROJECTS["recoverai"]["technical"], answer)
+        self.assertIn(PROJECTS["recoverai"]["my_contribution"], answer)
+        self.assertIn("LangGraph", chatbot.build_knowledge_context("Tell me about Recover AI"))
         self.assertNotIn("project ID", answer.casefold())
         self.assertNotIn("available about", answer.casefold())
+
+    def test_tell_me_more_follow_up_gets_all_project_facts_and_history(self):
+        class FakeLLM:
+            def __init__(self):
+                self.kwargs = None
+
+            def generate_response(self, **kwargs):
+                self.kwargs = kwargs
+                return "It uses a deterministic baseline when optional AI diagnosis is unavailable."
+
+        fake = FakeLLM()
+        history = [
+            {"role": "user", "content": "Tell me about Recover AI."},
+            {"role": "assistant", "content": PROJECTS["recoverai"]["overview"]},
+        ]
+        with patch.object(chatbot, "get_llm", return_value=fake):
+            answer = chatbot.get_response("Tell me more about that.", history)
+        self.assertIn("deterministic baseline", answer)
+        self.assertIn("LangGraph", fake.kwargs["system_prompt"])
+        self.assertIn("payment gateway", fake.kwargs["system_prompt"])
+        self.assertEqual(fake.kwargs["conversation_history"], history)
 
     def test_model_urls_and_internal_source_references_are_not_returned(self):
         class FakeLLM:
@@ -152,7 +176,7 @@ class ContextSelectionTests(unittest.TestCase):
         self.assertNotIn("http", linked.casefold())
         self.assertNotIn("knowledge base", internal.casefold())
 
-    def test_structured_model_dump_is_replaced_with_concise_known_answer(self):
+    def test_structured_model_dump_is_replaced_with_grounded_project_details(self):
         class FakeLLM:
             def generate_response(self, **kwargs):
                 return (
@@ -164,7 +188,8 @@ class ContextSelectionTests(unittest.TestCase):
 
         with patch.object(chatbot, "get_llm", return_value=FakeLLM()):
             answer = chatbot.get_response("Explain the Recover AI workflow in detail.")
-        self.assertEqual(answer, PROJECTS["recoverai"]["overview"])
+        self.assertIn(PROJECTS["recoverai"]["overview"], answer)
+        self.assertIn(PROJECTS["recoverai"]["technical"], answer)
         self.assertNotIn("project ID", answer.casefold())
         self.assertNotIn("available about", answer.casefold())
 
@@ -186,10 +211,10 @@ class ContextSelectionTests(unittest.TestCase):
     def test_llm_failure_uses_question_relevant_fallback(self):
         with patch.object(chatbot, "get_llm", side_effect=RuntimeError("offline")):
             with patch("backend.chatbot.logging.exception"):
-                answer = chatbot.get_response("What technologies did you use for Cryptera 2K26?")
+                answer = chatbot.get_response("What technologies did you use for MadReads?")
         self.assertIn("can't generate an AI response", answer)
         self.assertIn("don't know which technologies", answer)
-        self.assertIn("Cryptera2k26", answer)
+        self.assertIn("MadReads", answer)
         self.assertNotIn("archive", answer.casefold())
 
 
@@ -211,6 +236,17 @@ class TemplateAndRouteTests(unittest.TestCase):
         self.assertIn("I’m driven by curiosity and the desire to bring interesting ideas to life.", html)
         self.assertIn("I love exploring technology and turning ideas into real things.", html)
         self.assertIn('>PROJECT PORTFOLIO</p>', html)
+        self.assertIn("I BUILD THINGS<br> I WANT TO SEE<br> IN THE WORLD", html)
+        self.assertIn("— LOVES BUILDING PROJECTS, LINUX ENTHUSIAST", html)
+        for removed_copy in (
+            "01 / 09 PROJECTS",
+            "A MIX OF IDEAS, BUILDS AND COLLABORATIONS",
+            "02 / ABOUT THE BUILDER",
+            "OPEN CHANNEL",
+            "I BUILD THE THINGS",
+            "BUILDER, OBSERVER, LINUX ENTHUSIAST",
+        ):
+            self.assertNotIn(removed_copy, html)
         self.assertNotIn("<span>— 2026</span>", html)
         brand_start = html.index('<a class="brand"')
         brand_end = html.index("</a>", brand_start)
@@ -259,9 +295,9 @@ class TemplateAndRouteTests(unittest.TestCase):
         start = home.index(marker)
         end = home.index("</article>", start)
         cryptera_dialog = home[start:end]
-        self.assertNotIn("WHY IT EXISTS", cryptera_dialog)
-        self.assertNotIn("MY CONTRIBUTION", cryptera_dialog)
-        self.assertNotIn("TECHNOLOGIES", cryptera_dialog)
+        self.assertIn("WHY IT EXISTS", cryptera_dialog)
+        self.assertIn("MY CONTRIBUTION", cryptera_dialog)
+        self.assertIn("TECHNOLOGIES", cryptera_dialog)
         self.assertNotIn("TAKEAWAY", home)
         self.assertIn("gallery-next", home)
 
@@ -273,7 +309,8 @@ class TemplateAndRouteTests(unittest.TestCase):
         html = response.get_data(as_text=True)
         self.assertIn('class="project-content', html)
         self.assertIn("THE IDEA", html)
-        self.assertNotIn("TOOLS", html)
+        self.assertIn("TOOLS", html)
+        self.assertIn("MongoDB", html)
         self.assertIn("Heyy!! Ask me about any project...", html)
         self.assertNotIn("Project Archive", html)
 
@@ -289,7 +326,28 @@ class TemplateAndRouteTests(unittest.TestCase):
         self.assertIn("MY CONTRIBUTION", skillsense)
         self.assertIn("mock-interview model", skillsense)
         solos = self.client.get("/project/recoverai").get_data(as_text=True)
-        self.assertNotIn("MY CONTRIBUTION", solos)
+        self.assertIn("MY CONTRIBUTION", solos)
+        self.assertIn("individual hackathon project", solos)
+
+    def test_project_pages_show_expanded_documented_details(self):
+        project_details = {
+            "zentromart": "250 listings across 50 product types",
+            "ai-soc-analyst": "Hill Climbing prioritizes alerts",
+            "recoverai": "LangGraph coordinates the diagnosis flow",
+            "cryptera-2k26": "a two-day schedule",
+            "elevategym": "prefilled WhatsApp message",
+            "madev": "nine wallpapers",
+            "madreads": "join readathons",
+            "skillsense": "PyMuPDF",
+            "agentic-cad": "Pydantic design specification",
+        }
+        for project_id, detail in project_details.items():
+            with self.subTest(project=project_id):
+                response = self.client.get(f"/project/{project_id}")
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                self.assertIn(detail, html)
+                self.assertIn("MY CONTRIBUTION", html)
 
     def test_whitespace_optional_values_are_omitted(self):
         project = dict(PROJECTS["cryptera-2k26"])

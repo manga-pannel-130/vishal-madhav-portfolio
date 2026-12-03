@@ -296,6 +296,14 @@ def clean_response(response: str) -> str:
 def _specific_project_answer(project: dict, question: str) -> str:
     title = project["title"]
     fields = _project_fields_for_question(question)
+    if fields is None:
+        sections = [
+            project.get("overview") or project.get("short_description"),
+            project.get("technical"),
+            project.get("my_contribution"),
+        ]
+        answer = "\n\n".join(section.strip() for section in sections if section and section.strip())
+        return answer or f"{title} is a {project['status'].lower()} project."
     if fields == ("technologies",):
         technologies = project.get("technologies") or []
         return f"I used {', '.join(technologies)} for {title}." if technologies else f"I don't know which technologies were used for {title}."
@@ -305,7 +313,8 @@ def _specific_project_answer(project: dict, question: str) -> str:
     if fields == ("status",):
         return f"{title} is {project['status'].lower()}."
     if fields == ("why", "overview"):
-        return project.get("why") or project.get("overview") or f"I don't know why {title} was started."
+        answer = [project.get(key) for key in fields if project.get(key)]
+        return " ".join(answer) if answer else f"I don't know why {title} was started."
     if fields == ("challenge", "lesson"):
         answer = [project.get(key) for key in fields if project.get(key)]
         return " ".join(answer) if answer else f"I don't know those details about {title}."
@@ -317,7 +326,7 @@ def _specific_project_answer(project: dict, question: str) -> str:
 
 
 def fallback_response(user_message: str, conversation_history: list | None = None):
-    """Give a concise project-only answer when Groq is unavailable."""
+    """Answer from documented project facts when Groq is unavailable."""
     question = user_message or ""
     ids = select_project_ids(question, conversation_history)
     if _is_project_link_question(question):

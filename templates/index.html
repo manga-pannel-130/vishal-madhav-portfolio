@@ -47,7 +47,7 @@
   <main id="main">
     <section class="hero page-shell" aria-labelledby="hero-title">
       <p class="eyebrow reveal">PROJECT PORTFOLIO</p>
-      <h1 id="hero-title" class="hero-title reveal">I BUILD THE THINGS<br> I WANT TO SEE<br> IN THE WORLD<span class="period">.</span></h1>
+      <h1 id="hero-title" class="hero-title reveal">I BUILD THINGS<br> I WANT TO SEE<br> IN THE WORLD<span class="period">.</span></h1>
       <div class="hero-bottom reveal">
         <p class="identity-line">{{ profile.identity }}</p>
         <div class="hero-copy-cta">
@@ -55,11 +55,10 @@
           <a class="text-link" href="#projects">EXPLORE PROJECTS <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-      <span class="hero-index" aria-hidden="true">01 / {{ "%02d"|format(projects|length) }} PROJECTS</span>
     </section>
 
     <section class="projects page-shell" id="projects" aria-labelledby="projects-title">
-      <div class="section-heading reveal"><p class="eyebrow">A MIX OF IDEAS, BUILDS AND COLLABORATIONS</p><h2 id="projects-title">PROJECTS<span class="period">.</span></h2></div>
+      <div class="section-heading reveal"><h2 id="projects-title">PROJECTS<span class="period">.</span></h2></div>
       <div class="projects-grid">
         {% for project in projects %}
         <button class="project-card reveal" type="button" data-project-id="{{ project.id }}" data-project-gallery='{{ project.gallery|tojson }}' aria-haspopup="dialog" aria-label="Open details for {{ project.title }}">
@@ -76,16 +75,15 @@
     <section class="about page-shell" id="about" aria-labelledby="about-title">
       <div class="section-heading reveal"><p class="eyebrow">A LITTLE CONTEXT</p><h2 id="about-title">BEHIND THE BUILDS<span class="period">.</span></h2></div>
       <div class="about-grid reveal">
-        <figure class="about-portrait"><img src="{{ url_for('static', filename='images/vishal.png') }}" alt="Portrait of Vishal Madhav" loading="lazy"><figcaption>VISHAL MADHAV <span>— BUILDER, OBSERVER, LINUX ENTHUSIAST</span></figcaption></figure>
+        <figure class="about-portrait"><img src="{{ url_for('static', filename='images/vishal.png') }}" alt="Portrait of Vishal Madhav" loading="lazy"><figcaption>VISHAL MADHAV <span>— LOVES BUILDING PROJECTS, LINUX ENTHUSIAST</span></figcaption></figure>
         <div class="about-copy">
           <p>{{ profile.about }}</p>
-          <span class="about-index">02 / ABOUT THE BUILDER</span>
         </div>
       </div>
     </section>
 
     <section class="contact page-shell" id="contact" aria-labelledby="contact-title">
-      <div class="section-heading reveal"><p class="eyebrow">OPEN CHANNEL</p><h2 id="contact-title">LET'S MAKE SOMETHING<br>INTERESTING<span class="period">.</span></h2></div>
+      <div class="section-heading reveal"><h2 id="contact-title">LET'S MAKE SOMETHING<br>INTERESTING<span class="period">.</span></h2></div>
       <div class="contact-bottom reveal"><p>Open to interesting conversations, collaborations and ideas worth exploring.</p><a class="email-link" href="mailto:thecsmajor007@gmail.com">THECSMAJOR007@GMAIL.COM <span aria-hidden="true">↗</span></a>
       </div>
     </section>
