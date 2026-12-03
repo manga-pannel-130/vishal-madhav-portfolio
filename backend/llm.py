@@ -24,7 +24,7 @@ class LLMClient:
         if not api_key:
             raise RuntimeError(
                 "GROQ_API_KEY is not configured. "
-                "Create a .env file in the project root."
+                "Copy .env.example to .env and add your Groq API key."
             )
 
         self.client = Groq(api_key=api_key)
@@ -36,6 +36,7 @@ class LLMClient:
         system_prompt: str,
         user_message: str,
         conversation_history: list | None = None,
+        detailed_request: bool = False,
     ) -> str:
 
         messages = [
@@ -59,12 +60,16 @@ class LLMClient:
             model=self.model,
             messages=messages,
             temperature=0.2,
-            max_completion_tokens=500,
+            max_completion_tokens=1400 if detailed_request else 700,
         )
 
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        content = choice.message.content
 
         if not content:
             return "I couldn't generate a response right now."
 
-        return content.strip()
+        content = content.strip()
+        if getattr(choice, "finish_reason", None) == "length":
+            content += "\n\nI can continue with the rest if you'd like."
+        return content

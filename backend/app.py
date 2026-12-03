@@ -1,11 +1,12 @@
 # backend/app.py
 
 from pathlib import Path
+from datetime import date
 
 from flask import Flask, render_template, request, jsonify, abort
 
 from backend.chatbot import get_response
-from backend.knowledge import PROJECTS
+from backend.knowledge import PROFILE, PROJECTS, PROJECT_ORDER, get_project
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,18 +19,27 @@ app = Flask(
 )
 
 
+def home_context():
+    ordered_projects = [
+        {"id": project_id, **PROJECTS[project_id]}
+        for project_id in PROJECT_ORDER
+    ]
+    return {
+        "projects": ordered_projects,
+        "profile": PROFILE,
+        "current_year": date.today().year,
+    }
+
+
 @app.route("/")
 def home():
-    return render_template(
-        "index.html",
-        projects=PROJECTS,
-    )
+    return render_template("index.html", **home_context())
 
 
 @app.route("/project/<project_id>")
 def project(project_id):
 
-    project_data = PROJECTS.get(project_id)
+    resolved_id, project_data = get_project(project_id)
 
     if not project_data:
         abort(404)
@@ -37,7 +47,8 @@ def project(project_id):
     return render_template(
         "project.html",
         project=project_data,
-        project_id=project_id,
+        project_id=resolved_id,
+        current_year=date.today().year,
     )
 
 
@@ -82,10 +93,7 @@ def chat():
 
 @app.errorhandler(404)
 def not_found(error):
-    return render_template(
-        "index.html",
-        projects=PROJECTS,
-    ), 404
+    return render_template("index.html", **home_context()), 404
 
 
 if __name__ == "__main__":

@@ -28,22 +28,17 @@ OFF_TOPIC_PATTERNS = [
 
 
 BLOCKED_RESPONSE = (
-    "I can't provide private credentials, secrets, or sensitive "
-    "personal information. I can talk about the projects and "
-    "technical work documented in the archive."
+    "I can't provide private credentials, secrets, or sensitive personal "
+    "information. Ask me about one of the projects instead."
 )
 
 
 OFF_TOPIC_RESPONSE = (
-    "I'm focused on Vishal's work and the projects in the archive. "
-    "Ask me about a project, how something was built, or what "
-    "Vishal worked on."
+    "I can help with questions about the projects, what they do, or how they work."
 )
 
 
-EMPTY_RESPONSE = (
-    "Ask me something about Vishal or one of the projects in the archive."
-)
+EMPTY_RESPONSE = "Ask me about one of the projects."
 
 
 def check_guardrails(message: str):

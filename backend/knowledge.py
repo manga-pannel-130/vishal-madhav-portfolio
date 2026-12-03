@@ -1,503 +1,199 @@
-# backend/knowledge.py
+"""Central portfolio content and project archive.
 
+Project details here are limited to information documented in the original
+archive or explicitly supplied for the redesign. Empty values mean unknown.
+"""
+
+from pathlib import Path
 
 PROFILE = {
     "name": "Vishal Madhav",
-    "role": "Computer Science Engineering Student",
-    "direction": "BUILDING AI SYSTEMS",
-    "tagline": "Figuring out how everything works, one build at a time.",
+    "role": "Independent Builder",
+    "identity": "INDEPENDENT BUILDER",
+    "tagline": "I build the things I want to see in the world.",
     "intro": (
-        "I'm Vishal, a Computer Science Engineering student exploring "
-        "AI systems by building things and figuring out how they work."
+        "I’m driven by curiosity and the desire to bring interesting ideas to life. "
+        "I explore problems that interest me, experiment with different technologies "
+        "and build things I wish existed. Some become experiments, and others become experience."
     ),
+    "about": (
+        "I love exploring technology and turning ideas into real things. I build side "
+        "projects because it’s fun to experiment, learn how things work, and create "
+        "something I’d like to use. Some projects are solo builds; others are team efforts."
+    ),
+    "education": (
+        "Computer Science Engineering student at Coimbatore Institute of Technology, "
+        "pursuing a B.E. in Computer Science and Engineering."
+    ),
+    "interests": ["Linux", "operating systems", "AI", "games", "experimentation"],
 }
 
 
+def _project_gallery(project_id, title, cover_stem):
+    image_dir = Path(__file__).resolve().parent.parent / "static/images/projects/portfolio" / project_id
+    files = sorted(
+        image_dir.glob("*.webp"),
+        key=lambda path: (0, int(path.stem)) if path.stem.isdigit() else (1, path.name.casefold()),
+    )
+    cover = next((path for path in files if path.stem == cover_stem), None)
+    if not files or cover is None:
+        raise FileNotFoundError(f"Missing project gallery images for {project_id}")
+
+    ordered_files = [cover, *(path for path in files if path != cover)]
+    gallery = []
+    for index, image in enumerate(ordered_files, start=1):
+        if "diagram" in image.stem:
+            alt = f"{title} architecture diagram"
+        elif project_id == "madev":
+            alt = f"MaDev {image.stem} theme screenshot"
+        elif project_id == "madreads":
+            alt = f"MadReads {image.stem} mobile app screenshot"
+        else:
+            alt = f"{title} screenshot {index}"
+        gallery.append({
+            "src": f"/static/images/projects/portfolio/{project_id}/{image.name}",
+            "alt": alt,
+        })
+    return gallery
+
+
+# Insertion order is the editorial display order shown on the homepage.
 PROJECTS = {
-
-    # =========================================================
-    # PAST BUILDS
-    # =========================================================
-
-    "skillsense": {
-        "number": "01",
-        "title": "SkillSense",
-        "category": "PAST BUILD",
-        "ownership": "TEAM",
-        "type": "Team Project",
-        "status": "Completed",
-
-        "short_description": (
-            "An AI-driven skill assessment and career guidance platform."
-        ),
-
-        "why": (
-            "SkillSense explored the problem of understanding a person's "
-            "skills and helping connect those skills with suitable career "
-            "directions."
-        ),
-
-        "overview": (
-            "SkillSense is an AI-driven platform designed to assess users' "
-            "skills and provide guidance for skill development and career growth."
-        ),
-
-        "my_contribution": (
-            "I contributed to the Quiz Generation module. It generates "
-            "skill-assessment quizzes based on topics selected by the user "
-            "and supports different difficulty levels."
-        ),
-
-        "technical": (
-            "The broader project used AI-driven components to support skill "
-            "assessment and career guidance. My documented work was "
-            "specifically focused on the quiz-generation part of that system."
-        ),
-
-        "challenge": (
-            "One of the main things I worked through was making the quiz "
-            "generation respond to the selected topic and difficulty rather "
-            "than simply producing a fixed set of questions."
-        ),
-
-        "lesson": (
-            "This project introduced me to the idea of breaking a larger "
-            "AI application into individual components that solve specific "
-            "parts of a workflow."
-        ),
-
-        "remember": (
-            "I contributed to the Quiz Generation module of a team-built "
-            "AI skill assessment platform."
-        ),
-
-        "technologies": [
-            "Python",
-            "Artificial Intelligence",
-        ],
-
-        "github": None,
-        "live": None,
+    "zentromart": {
+        "number": "01", "title": "ZentroMart", "category": "COURSE PROJECT",
+        "ownership": "INDIVIDUAL", "type": "IIT Guwahati course project", "status": "Completed",
+        "short_description": "A voice- and text-controlled shopping/support agent focused on intentional purchasing.",
+        "why": "The IIT Guwahati 'From Tokens to Transformer' course suggested a voice-controlled support agent and taught me a lot. I expanded that prompt into a shopping experience for people trying to reduce compulsive shopping.",
+        "overview": "Its clean chat interface lets people search for a specific item and buy just that, without unrelated prompts and distractions.",
+        "my_contribution": None, "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/ZentroMart-AI-Support",
+        "live": "https://zentromart-frontend.onrender.com/", "aliases": [],
+        "_gallery_cover": "screenshot-2026-11-29_23-32-15-chromium",
     },
-
-
-    # =========================================================
-    # CURRENT BUILDS
-    # =========================================================
-
-    "hiring-agent": {
-        "number": "01",
-        "title": "Hiring Agent",
-        "category": "CURRENT BUILD",
-        "ownership": "SOLO",
-        "type": "Solo Project",
-        "status": "Prototype",
-
-        "short_description": (
-            "An AI recruiter that evaluates candidates against job requirements."
-        ),
-
-        "why": (
-            "While working on SkillSense, I encountered the broader problem "
-            "of matching people to suitable roles. I wanted to explore that "
-            "idea independently and build a smaller system around it."
-        ),
-
-        "overview": (
-            "Hiring Agent takes a job description and candidate resumes and "
-            "evaluates how well each candidate matches the role. It can score "
-            "candidates, identify strengths and weaknesses, provide reasoning, "
-            "generate interview questions, and rank multiple candidates."
-        ),
-
-        "my_contribution": (
-            "I built this as a solo project. I worked on the application flow, "
-            "candidate evaluation, matching logic, scoring, resume handling, "
-            "and the interface used to review candidates."
-        ),
-
-        "technical": (
-            "The application accepts job descriptions and resumes, extracts "
-            "relevant information, compares candidate information with the "
-            "requirements of the role, and produces an evaluation. The project "
-            "also supports an AI-based evaluation path with a simpler fallback "
-            "approach."
-        ),
-
-        "challenge": (
-            "The interesting part was turning a fairly subjective problem — "
-            "whether a candidate is suitable for a role — into something the "
-            "system could evaluate in a structured way."
-        ),
-
-        "lesson": (
-            "This project was my first step toward taking an idea I encountered "
-            "inside a larger team project and independently turning it into "
-            "a separate AI application."
-        ),
-
-        "remember": (
-            "I took the role-matching idea I encountered in SkillSense and "
-            "explored it independently as a standalone AI recruiter."
-        ),
-
-        "technologies": [
-            "Python",
-            "Artificial Intelligence",
-            "Streamlit",
-            "Resume Parsing",
-        ],
-
-        "github": "https://github.com/manga-pannel-130/Hiring-Agent",
-        "live": None,
-    },
-
-
-    "recoverai": {
-        "number": "02",
-        "title": "RecoverAI",
-        "category": "CURRENT BUILD",
-        "ownership": "SOLO",
-        "type": "Razorpay Buildathon",
-        "status": "Refinement",
-
-        "short_description": (
-            "An AI-driven system for analysing failed payments and "
-            "determining recovery actions."
-        ),
-
-        "why": (
-            "I built RecoverAI specifically for the Razorpay Buildathon. "
-            "Before starting the project, I knew very little about payment "
-            "failures or payment recovery."
-        ),
-
-        "overview": (
-            "RecoverAI is designed to analyse failed transactions, identify "
-            "possible recovery paths, and process recovery actions intended "
-            "to improve successful payment completion."
-        ),
-
-        "my_contribution": (
-            "I built RecoverAI as a solo project. I worked across the system, "
-            "including the AI component, backend, database, recovery workflow, "
-            "transaction diagnostics, retry logic, and frontend."
-        ),
-
-        "technical": (
-            "The system receives transaction information, analyses the failure, "
-            "applies the documented recovery logic, and records the result. "
-            "The project includes an AI-driven recovery component and retry "
-            "logic. The archive does not currently document specific external "
-            "payment-provider API integration details."
-        ),
-
-        "challenge": (
-            "One of the most confusing parts for me was working through the "
-            "database architecture and the transition between PostgreSQL and "
-            "Prisma. Understanding how the application, ORM layer, and database "
-            "fit together became part of the learning process."
-        ),
-
-        "lesson": (
-            "RecoverAI taught me how to approach a problem I initially knew "
-            "nothing about and gradually turn it into a working system. "
-            "More importantly, it taught me how to structure an application "
-            "when starting from an idea rather than from an existing "
-            "implementation."
-        ),
-
-        "remember": (
-            "I started with almost no knowledge of payment recovery and worked "
-            "my way from the problem to a functioning AI-driven system."
-        ),
-
-        "weakness": (
-            "The current frontend does not expose all the information produced "
-            "by the AI system. It currently presents only the basic results, "
-            "so improving how the reasoning and recovered information are "
-            "visualised is one of the next areas of refinement."
-        ),
-
-        "technologies": [
-            "React",
-            "Node.js",
-            "Express.js",
-            "PostgreSQL",
-            "Prisma",
-            "Artificial Intelligence",
-        ],
-
-        "github": None,
-        "live": None,
-    },
-
-
-    "had": {
-        "number": "03",
-        "title": "HAD",
-        "category": "CURRENT BUILD",
-        "ownership": "TEAM",
-        "type": "Team Project",
-        "status": "Prototype",
-
-        "short_description": (
-            "A prototype exploring workflow optimisation across CAD, "
-            "FEA and topology optimisation."
-        ),
-
-        "why": (
-            "This is a team project focused on exploring how the workflow "
-            "around CAD design, FEA and topology optimisation could be "
-            "streamlined and optimised."
-        ),
-
-        "overview": (
-            "HAD is a prototype for a system intended to optimise parts of "
-            "the workflow involved in building and evaluating CAD models, "
-            "including FEA and topology optimisation."
-        ),
-
-        "my_contribution": (
-            "I worked on the project as part of a team. The current version "
-            "is a prototype, so my individual contribution is not yet "
-            "documented in enough detail to describe specific implementation "
-            "responsibilities."
-        ),
-
-        "technical": (
-            "The prototype brings together stages of a CAD-oriented engineering "
-            "workflow involving CAD modelling, finite element analysis and "
-            "topology optimisation."
-        ),
-
-        "challenge": (
-            "The main challenge is understanding how the individual stages "
-            "of the engineering workflow can be connected into a more "
-            "efficient overall process."
-        ),
-
-        "lesson": (
-            "The project exposed me to a problem domain very different from "
-            "my previous AI-focused applications and made me think about "
-            "how complex engineering workflows can be represented as systems."
-        ),
-
-        "remember": (
-            "A team prototype exploring how CAD, FEA and topology optimisation "
-            "can be brought into a more efficient workflow."
-        ),
-
-        "technologies": [
-            "CAD",
-            "FEA",
-            "Topology Optimisation",
-        ],
-
-        "github": None,
-        "live": None,
-    },
-
-
     "ai-soc-analyst": {
-        "number": "04",
-        "title": "AI SOC Analyst",
-        "category": "CURRENT BUILD",
-        "ownership": "SOLO",
-        "type": "AI Lab Micro Project",
-        "status": "Building",
-
-        "short_description": (
-            "An AI-assisted security operations project focused on "
-            "exploring automated security analysis."
-        ),
-
-        "why": (
-            "I wanted to explore how AI systems can be applied to security "
-            "operations and how repetitive analysis tasks could be assisted "
-            "through automation."
-        ),
-
-        "overview": (
-            "AI SOC Analyst is a micro project I am currently building for "
-            "the AI Lab. The project explores the idea of using AI to assist "
-            "with security operations and analysis."
-        ),
-
-        "my_contribution": (
-            "I am building the project as an individual micro project, "
-            "working on the application flow and the AI-assisted analysis "
-            "components."
-        ),
-
-        "technical": (
-            "The project is currently under development. Its technical "
-            "implementation and AI workflow are still being refined."
-        ),
-
-        "challenge": (
-            "The main challenge is figuring out how to turn security data "
-            "and analysis tasks into a workflow that an AI system can "
-            "assist with in a useful and structured way."
-        ),
-
-        "lesson": (
-            "This project is helping me explore the intersection of AI, "
-            "automation and cybersecurity through a practical system."
-        ),
-
-        "remember": (
-            "A current AI Lab micro project exploring AI-assisted "
-            "security operations analysis."
-        ),
-
-        "technologies": [
-            "Artificial Intelligence",
-            "Cybersecurity",
-        ],
-
-        "github": None,
-        "live": None,
+        "number": "02", "title": "AI-SOC-Analyst", "category": "COLLEGE LAB",
+        "ownership": "INDIVIDUAL", "type": "College lab project", "status": "Completed",
+        "short_description": "An AI Lab project exploring human-reviewed SOC alert triage with classical AI.",
+        "why": None,
+        "overview": "The system classifies alerts as suspicious or confirmed, then waits for human approval before any response; it does not automatically resolve threats.",
+        "my_contribution": None, "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": "This is a lab simulation, not a production tool for real networks. Applying similar workflows to live systems would require more advanced methods and further engineering.",
+        "technologies": [],
+        "github": "https://github.com/manga-pannel-130/AI-SOC-Analyst",
+        "live": "https://ai-soc-analyst-j008.onrender.com/", "aliases": [],
+        "_gallery_cover": "1",
     },
-
-
-    "mealmate": {
-        "number": "05",
-        "title": "MealMate",
-        "category": "CURRENT BUILD",
-        "ownership": "SOLO",
-        "type": "Application",
-        "status": "Building",
-
-        "short_description": (
-            "A meal planning application for organising meals and "
-            "discovering recipes based on available ingredients."
-        ),
-
-        "why": (
-            "I built MealMate to explore how a practical application could "
-            "help users plan meals and find suitable recipes without having "
-            "to organise everything manually."
-        ),
-
-        "overview": (
-            "MealMate is a web application that supports user accounts, "
-            "meal planning and recipe recommendations based on ingredients. "
-            "I am currently continuing to develop the project and explore "
-            "additional features."
-        ),
-
-        "my_contribution": (
-            "I built the application and worked across the frontend, backend, "
-            "database integration, authentication and meal-planning workflow."
-        ),
-
-        "technical": (
-            "The application uses a React frontend with a FastAPI backend "
-            "and MySQL for user and application data. It integrates with "
-            "the Spoonacular API for recipe and ingredient-related data."
-        ),
-
-        "challenge": (
-            "One of the challenges was connecting the frontend, backend, "
-            "database and external recipe API into a single workflow that "
-            "could support authentication and meal planning."
-        ),
-
-        "lesson": (
-            "MealMate helped me understand how the different parts of a "
-            "full-stack application need to work together rather than "
-            "treating the frontend and backend as separate pieces."
-        ),
-
-        "remember": (
-            "A full-stack meal planning application built with React, "
-            "FastAPI and MySQL, currently being expanded with additional features."
-        ),
-
-        "technologies": [
-            "React",
-            "FastAPI",
-            "MySQL",
-            "Spoonacular API",
-        ],
-
-        "github": None,
-        "live": None,
+    "recoverai": {
+        "number": "03", "title": "Recover AI", "category": "HACKATHON",
+        "ownership": "INDIVIDUAL", "type": "Razorpay hackathon project", "status": "Completed",
+        "short_description": "A human-in-the-loop payment recovery agent with a three-retry limit.",
+        "why": "Built for Razorpay's payment-recovery hackathon.",
+        "overview": "It evaluates failed-payment data and retries only when another attempt looks worthwhile, with a three-retry limit. Its web interface can simulate payments for testing.",
+        "my_contribution": None, "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/RecoverAI",
+        "live": "https://recoverai-z7mq.netlify.app/", "aliases": ["RecoverAI"],
+        "_gallery_cover": "screenshot-2026-12-02_13-51-00-chromium",
+    },
+    "cryptera-2k26": {
+        "number": "04", "title": "Cryptera2k26", "category": "SYMPOSIUM",
+        "ownership": "TEAM CONTRIBUTION", "type": "College symposium project", "status": "Completed",
+        "short_description": "A portfolio showcase from our team's Cryptera 2k26 symposium website.",
+        "why": None,
+        "overview": "My work focused mainly on UI. Some of it appeared on the official website, but this repository contains only my parts—not the complete or final site.",
+        "my_contribution": None,
+        "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/Cryptera-2k26",
+        "live": "https://cryptera-web.onrender.com/",
+        "aliases": ["Cryptera", "Cryptera2k26", "Cryptera 2K26"],
+        "_gallery_cover": "1",
+    },
+    "elevategym": {
+        "number": "05", "title": "ElevateGym", "category": "CONCEPT",
+        "ownership": "INDIVIDUAL", "type": "Gym website concept", "status": "Concept",
+        "short_description": "A gym website concept I designed for a Coimbatore gym.",
+        "why": None,
+        "overview": "I was asked to create a site, but the gym chose a different design that is still under construction. This page presents my preferred concept; it is not the official site.",
+        "my_contribution": None,
+        "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/ElevateGYM",
+        "live": "https://elevate-gym-fawn.vercel.app/", "aliases": ["ElevateGym"],
+        "_gallery_cover": "1",
+    },
+    "madev": {
+        "number": "06", "title": "MaDev", "category": "OPEN SOURCE",
+        "ownership": "INDIVIDUAL", "type": "Omarchy theme", "status": "Pending approval",
+        "short_description": "A personal Omarchy theme built for my own desktop setup.",
+        "why": None,
+        "overview": "I submitted it to the official Omarchy theme registry; the GitHub repository is available to download.",
+        "my_contribution": None, "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/omarchy-madev-theme",
+        "live": None, "aliases": [],
+        "_gallery_cover": "Desktop",
+    },
+    "madreads": {
+        "number": "07", "title": "MadReads", "category": "IN DEVELOPMENT",
+        "ownership": "INDIVIDUAL", "type": "Book tracker and community app", "status": "Building",
+        "short_description": "A book tracker and reading community with shared recommendations and readathons.",
+        "why": None,
+        "overview": "Readers can track books, share thoughts, recommend titles, and join readathons—short challenges to finish a book or longer challenges to read as many books as possible. No release date is set.",
+        "my_contribution": None, "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/manga-pannel-130/MadReads",
+        "live": None, "aliases": [],
+        "_gallery_cover": "community",
+    },
+    "skillsense": {
+        "number": "08", "title": "SkillSense", "category": "TEAM PROJECT",
+        "ownership": "TEAM", "type": "Intelligent AI-driven platform", "status": "Completed",
+        "short_description": "An AI career platform helping students work toward their target roles.",
+        "why": "Explored how to understand a person's skills and connect them with suitable career directions.",
+        "overview": "Features include AI resume parsing and ATS scoring, skill-gap analysis with personalized learning paths, progress tracking, SkillBot, and recruiter dashboards for candidate shortlisting.",
+        "my_contribution": "I developed the mock-interview model. It supports multiple-choice and programming questions, with video proctoring and copy/paste disabled during coding questions.",
+        "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": [],
+        "github": "https://github.com/jaiakash0786/SkillSense_Intelligent_AI_Driven_Platform",
+        "live": None, "aliases": [],
+        "_gallery_cover": "1",
+    },
+    "agentic-cad": {
+        "number": "09", "title": "Agentic CAD", "category": "TEAM PROJECT",
+        "ownership": "TEAM", "type": "AI-powered structural platform", "status": "Prototype",
+        "short_description": "A team prototype for natural-language-driven CAD/CAE design and optimization.",
+        "why": None,
+        "overview": "The pipeline turns natural-language requirements into structured parameters, generates parametric geometry, runs finite-element analysis and topology optimization, then presents design candidates in a live 3D viewer for engineer review.",
+        "my_contribution": "I developed the physics-based validation engine that applies deterministic engineering constraints to LLM-generated specifications, stopping hallucinated or physically impossible values from propagating through the pipeline.",
+        "technical": None, "challenge": None, "lesson": None,
+        "known_limitations": None, "technologies": ["LLM", "Pydantic", "CadQuery", "CalculiX", "SIMP", "React"],
+        "github": "https://github.com/jaiakash0786/Agentic_CAD",
+        "live": None, "aliases": ["HAD"],
+        "_gallery_cover": "0",
     },
 }
 
+for project_id, project in PROJECTS.items():
+    gallery = _project_gallery(project_id, project["title"], project.pop("_gallery_cover"))
+    project["gallery"] = gallery
+    project["cover_image"] = gallery[0]["src"]
+    project["cover_alt"] = gallery[0]["alt"]
 
-# =============================================================
-# PROJECT GROUPS
-# =============================================================
-
-PAST_PROJECTS = [
-    "skillsense",
-]
-
-
-CURRENT_PROJECTS = [
-    "hiring-agent",
-    "recoverai",
-    "had",
-    "ai-soc-analyst",
-    "mealmate",
-]
-
-
-# =============================================================
-# SKILLS
-# =============================================================
-
-SKILLS = [
-    "Python",
-    "C",
-    "C++",
-    "Java",
-    "JavaScript",
-    "React",
-    "FastAPI",
-    "Node.js",
-    "Express.js",
-    "SQL",
-    "MySQL",
-    "PostgreSQL",
-    "Git",
-    "GitHub",
-    "Artificial Intelligence",
-]
-
-
-# =============================================================
-# EDUCATION
-# =============================================================
-
-EDUCATION = (
-    "I am a Computer Science Engineering student at "
-    "Coimbatore Institute of Technology, pursuing a B.E. in "
-    "Computer Science and Engineering."
-)
-
-
-# =============================================================
-# CAREER DIRECTION
-# =============================================================
-
-CAREER_GOAL = (
-    "I want to build AI systems. I'm interested in understanding how "
-    "intelligent systems can be designed, connected to real problems, "
-    "and turned into useful applications."
-)
-
-
-# =============================================================
-# CURRENT WORK
-# =============================================================
-
-CURRENTLY_WORKING_ON = (
-    "I'm currently building Hiring Agent, refining RecoverAI, working "
-    "on the HAD team project, building the AI SOC Analyst micro project, "
-    "and continuing development of MealMate. I'm also building this "
-    "portfolio as an interactive archive of my work."
-)
+PROJECT_ORDER = list(PROJECTS)
+SKILLS = ["Python", "C", "C++", "Java", "JavaScript", "React", "FastAPI", "Node.js", "Express.js", "SQL", "MySQL", "PostgreSQL", "Git", "GitHub", "Artificial Intelligence"]
+EDUCATION = PROFILE["education"]
+def get_project(project_id):
+    """Resolve a project ID, title, or documented alias case-insensitively."""
+    candidate = (project_id or "").strip().casefold()
+    if candidate in PROJECTS:
+        return candidate, PROJECTS[candidate]
+    normalized = candidate.replace(" ", "-").replace("_", "-")
+    if normalized in PROJECTS:
+        return normalized, PROJECTS[normalized]
+    for key, project in PROJECTS.items():
+        names = [project.get("title", ""), *project.get("aliases", [])]
+        if any(name.casefold() == candidate for name in names):
+            return key, project
+    return None, None

@@ -27,26 +27,28 @@
 
 
 <body>
+{% macro detail_section(label, value) %}
+    {% if value is string and value|trim %}
+    <div class="project-detail-block">
+        <div class="detail-label">{{ label }}</div>
+        <div class="detail-content"><p>{{ value|trim }}</p></div>
+    </div>
+    {% endif %}
+{% endmacro %}
 
-<header class="site-header">
+<header class="site-header" id="top">
 
-    <a href="/" class="logo">
-        VISHAL MADHAV
+    <a href="/" class="brand">
+        <span>VISHAL MADHAV</span>
     </a>
 
-    <nav class="nav-links">
-        <a href="/#archive">Archive</a>
+    <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation"><span></span><span></span></button>
+
+    <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="/#projects">Projects</a>
         <a href="/#about">About</a>
         <a href="/#contact">Contact</a>
     </nav>
-
-    <button
-        class="theme-toggle"
-        id="themeToggle"
-        aria-label="Toggle theme"
-    >
-        <span id="themeIcon">◐</span>
-    </button>
 
 </header>
 
@@ -58,10 +60,10 @@
     <section class="project-hero section-container">
 
         <a
-            href="/#archive"
+            href="/#projects"
             class="back-link"
         >
-            ← BACK TO ARCHIVE
+            ← BACK TO PROJECTS
         </a>
 
 
@@ -87,166 +89,41 @@
         </h1>
 
 
-        <p class="project-page-description">
-            {{ project.short_description }}
-        </p>
+        {% if project.short_description is string and project.short_description|trim %}
+        <p class="project-page-description">{{ project.short_description|trim }}</p>
+        {% endif %}
 
     </section>
 
 
     <!-- PROJECT DETAILS -->
 
+    {% set detail_state = namespace(has_content=false) %}
+    {% for key in ["why", "overview", "my_contribution", "technical", "challenge", "lesson", "known_limitations"] %}
+        {% set value = project.get(key) %}
+        {% if value is string and value|trim %}{% set detail_state.has_content = true %}{% endif %}
+    {% endfor %}
+    {% set technologies = (project.get("technologies") or [])|map("trim")|select|list %}
+    {% if detail_state.has_content or technologies or project.github or project.live %}
     <section class="project-content section-container">
 
 
-        <!-- WHY -->
+        {{ detail_section("WHY I BUILT IT", project.get("why")) }}
+        {{ detail_section("THE IDEA", project.get("overview")) }}
+        {{ detail_section("MY CONTRIBUTION", project.get("my_contribution")) }}
+        {{ detail_section("HOW IT WORKS", project.get("technical")) }}
+        {{ detail_section("WHAT WAS HARD", project.get("challenge")) }}
+        {{ detail_section("WHAT I LEARNED", project.get("lesson")) }}
+        {{ detail_section("WHAT STILL NEEDS WORK", project.get("known_limitations")) }}
 
+        {% if technologies %}
         <div class="project-detail-block">
-
-            <div class="detail-label">
-                WHY I BUILT IT
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.why }}
-                </p>
-            </div>
-
+            <div class="detail-label">TOOLS</div>
+            <div class="detail-content"><div class="project-tech-list">
+                {% for tech in technologies %}<span>{{ tech }}</span>{% endfor %}
+            </div></div>
         </div>
-
-
-        <!-- IDEA -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                THE IDEA
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.overview }}
-                </p>
-            </div>
-
-        </div>
-
-
-        <!-- CONTRIBUTION -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                MY CONTRIBUTION
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.my_contribution }}
-                </p>
-            </div>
-
-        </div>
-
-
-        <!-- TECHNICAL -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                HOW IT WORKS
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.technical }}
-                </p>
-            </div>
-
-        </div>
-
-
-        <!-- CHALLENGE -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                WHAT WAS HARD
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.challenge }}
-                </p>
-            </div>
-
-        </div>
-
-
-        <!-- LESSON -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                WHAT I LEARNED
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.lesson }}
-                </p>
-            </div>
-
-        </div>
-
-
-        <!-- WEAKNESS / NEXT STEPS -->
-
-        {% if project.weakness %}
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                WHAT STILL NEEDS WORK
-            </div>
-
-            <div class="detail-content">
-                <p>
-                    {{ project.weakness }}
-                </p>
-            </div>
-
-        </div>
-
         {% endif %}
-
-
-        <!-- TECHNOLOGIES -->
-
-        <div class="project-detail-block">
-
-            <div class="detail-label">
-                TOOLS
-            </div>
-
-            <div class="detail-content">
-
-                <div class="project-tech-list">
-
-                    {% for tech in project.technologies %}
-
-                    <span>
-                        {{ tech }}
-                    </span>
-
-                    {% endfor %}
-
-                </div>
-
-            </div>
-
-        </div>
 
 
         <!-- PROJECT LINKS -->
@@ -287,58 +164,49 @@
         {% endif %}
 
     </section>
-
-
-    <!-- TAKEAWAY -->
-
-    <section class="project-takeaway section-container">
-
-        <div class="takeaway-label">
-            IF YOU ONLY REMEMBER ONE THING
-        </div>
-
-        <p>
-            {{ project.remember }}
-        </p>
-
-    </section>
+    {% endif %}
 
 
     <!-- FOOTER -->
 
     <footer class="site-footer section-container">
-
-        <div>
+        <span class="footer-name">
             VISHAL MADHAV
-        </div>
+        </span>
+        <span class="footer-copy">
+            © {{ current_year }}
+        </span>
 
-        <div>
-            BUILDING AI SYSTEMS
-        </div>
-
-        <a href="/#archive">
-            ARCHIVE ↗
-        </a>
+        <a class="footer-github" href="https://github.com/manga-pannel-130" target="_blank" rel="noopener noreferrer">GITHUB ↗</a>
+        <a class="footer-linkedin" href="https://www.linkedin.com/in/vishal-madhav-34a22028b/" target="_blank" rel="noopener noreferrer">LINKEDIN ↗</a>
+        <a class="back-top" href="#top">BACK TO TOP ↑</a>
 
     </footer>
 
 </main>
 
 
-<!-- ASK THE ARCHIVE -->
+<!-- PROJECT Q&A -->
 
 <button
-    class="archive-ai-button"
+    class="chat-launcher"
     id="openChat"
+    type="button"
+    aria-controls="chatOverlay"
+    aria-expanded="false"
 >
     <span>✦</span>
-    ASK THE ARCHIVE
+    ASK ABOUT THIS PROJECT
 </button>
 
 
 <div
     class="chat-overlay"
     id="chatOverlay"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Project questions"
+    aria-hidden="true"
 >
 
     <div class="chat-panel">
@@ -350,11 +218,11 @@
             <div>
 
                 <div class="chat-kicker">
-                    ✦ AI PROJECT EXPLORER
+                    ✦ PROJECT Q&A
                 </div>
 
                 <h2>
-                    ASK THE ARCHIVE
+                    PROJECT Q&A
                 </h2>
 
             </div>
@@ -370,18 +238,6 @@
         </div>
 
 
-        <!-- CHAT INTRO -->
-
-        <div class="chat-intro">
-
-            <p>
-                A conversational layer over My
-                Project Archive.
-            </p>
-
-        </div>
-
-
         <!-- CHAT MESSAGES -->
 
         <div
@@ -392,13 +248,11 @@
             <div class="chat-message assistant">
 
                 <div class="message-label">
-                    ARCHIVE
+                    PROJECT
                 </div>
 
                 <div class="message-content">
-                    Ask me about {{ project.title }} —
-                    why I built it, what I worked on,
-                    how it works, or what I learned.
+                    Heyy!! Ask me about any project...
                 </div>
 
             </div>
@@ -410,13 +264,17 @@
 
         <div class="quick-prompts">
 
+            {% if project.why %}
             <button data-prompt="Why was {{ project.title }} built?">
                 Why build it?
             </button>
+            {% endif %}
 
+            {% if project.my_contribution %}
             <button data-prompt="What did Vishal personally contribute to {{ project.title }}?">
                 My contribution
             </button>
+            {% endif %}
 
             <button data-prompt="How does {{ project.title }} work?">
                 How it works
@@ -429,10 +287,13 @@
 
         <div class="chat-input-area">
 
+            <label for="chatInput" class="visually-hidden">
+                Ask about this project
+            </label>
             <textarea
                 id="chatInput"
                 rows="1"
-                placeholder="Ask about the archive..."
+                placeholder="Ask about this project..."
             ></textarea>
 
             <button
@@ -450,7 +311,8 @@
 </div>
 
 
-<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script src="{{ url_for('static', filename='markdown.js') }}" defer></script>
+<script src="{{ url_for('static', filename='script.js') }}" defer></script>
 
 </body>
 </html>
