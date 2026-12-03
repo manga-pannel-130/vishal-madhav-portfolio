@@ -6,7 +6,6 @@ import re
 from backend.knowledge import PROJECTS, PROJECT_ORDER
 from backend.guardrails import check_guardrails
 from backend.llm import LLMClient
-from backend.persona import PERSONA
 
 _llm_client = None
 _PROJECT_FIELDS = (
@@ -23,27 +22,6 @@ _PROJECT_FIELDS = (
     ("Lessons", "lesson"),
     ("Known limitations", "known_limitations"),
     ("Technologies", "technologies"),
-)
-_URL_PATTERN = re.compile(
-    r"(?:https?://|www\.)\S+|"
-    r"\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:/[^\s]*)?\b|"
-    r"\b(?:github|gitlab|bitbucket)\s+dot\s+(?:com|org)\b",
-    re.IGNORECASE,
-)
-_MARKDOWN_LINK_PATTERN = re.compile(r"\[[^\]]+\]\([^)]+\)")
-_INTERNAL_SOURCE_PATTERN = re.compile(
-    r"\b(?:knowledge\s+base|archive|documentation)\b",
-    re.IGNORECASE,
-)
-_STRUCTURED_ANSWER_PATTERN = re.compile(
-    r"\bproject\s+id\b|"
-    r"^\s*(?:purpose|key features?|status|ownership|overview|personal contribution|technologies)\s*(?:[:—–-]|\s*$)",
-    re.IGNORECASE | re.MULTILINE,
-)
-_META_AVAILABILITY_PATTERN = re.compile(
-    r"\b(?:that(?:'s| is) )?(?:the )?(?:extent|limit) of (?:the )?(?:information|details)"
-    r"(?: available| provided)?\b",
-    re.IGNORECASE,
 )
 PROJECT_SCOPE_RESPONSE = (
     "Heyy!! Ask me about any project, what it does, how it works, or its features. "
@@ -178,49 +156,30 @@ def _project_links_response(project_ids: list[str]) -> str:
     return "Which project are you looking for? Check the bottom of its page for the links."
 
 
-def _append_project_context(context: list[str], project_id: str, fields: tuple[str, ...] | None = None):
+def _append_project_context(context: list[str], project_id: str):
     project = PROJECTS[project_id]
-    context.append(f"\n=== {project['title']} ===")
-    selected_fields = fields
-    if selected_fields is None:
-        selected_fields = tuple(key for _, key in _PROJECT_FIELDS)
     for label, key in _PROJECT_FIELDS:
-        if key not in selected_fields:
-            continue
         value = project.get(key)
         if not value:
             continue
         if isinstance(value, (list, tuple)):
             value = ", ".join(str(item) for item in value if item)
         if value:
-            context.append(f"{label}: {value}")
+            fact_id = f"F{len(context) + 1}"
+            context.append(f"[{fact_id}] {project['title']} — {label}: {value}")
 
 
 def build_knowledge_context(user_message: str = "", conversation_history: list | None = None) -> str:
-    """Build a small context for the current question, with history for follow-ups."""
+    """Provide complete project facts so the model can interpret open-ended questions."""
     question = user_message or ""
     history = sanitize_conversation_history(conversation_history)
     project_ids = select_project_ids(question, history)
+    if not project_ids:
+        project_ids = PROJECT_ORDER
     context = []
-
-    broad = _is_broad_portfolio_question(question)
-    current = _is_current_work_question(question)
-    detail_fields = _project_fields_for_question(question)
-    summaries_only = broad or current or (len(project_ids) > 1 and not re.search(r"\b(compare|versus|vs\.?|difference)\b", question, re.I))
-    if summaries_only:
-        fields = ("ownership", "status", "short_description")
-    else:
-        fields = detail_fields
     for project_id in project_ids:
-        if fields == ("my_contribution",):
-            _append_project_context(context, project_id, ("ownership", "my_contribution"))
-            continue
-        _append_project_context(context, project_id, fields)
+        _append_project_context(context, project_id)
     return "\n".join(context)
-
-
-def build_system_prompt(user_message: str = "", conversation_history: list | None = None) -> str:
-    return PERSONA + "\n\n=== RELEVANT CONTEXT ===\n" + build_knowledge_context(user_message, conversation_history) + "\n\n=== END RELEVANT CONTEXT ==="
 
 
 def get_response(user_message: str, conversation_history: list | None = None):
@@ -231,25 +190,44 @@ def get_response(user_message: str, conversation_history: list | None = None):
     project_ids = select_project_ids(user_message, safe_history)
     if _is_project_link_question(user_message):
         return _project_links_response(project_ids)
-    if not project_ids:
-        return PROJECT_SCOPE_RESPONSE
-    if _is_broad_portfolio_question(user_message) or _is_current_work_question(user_message):
-        return fallback_response(user_message, safe_history)
-    if len(project_ids) == 1 and _is_summary_question(user_message):
-        return _specific_project_answer(PROJECTS[project_ids[0]], user_message)
 
     try:
-        response = clean_response(get_llm().generate_response(
-            system_prompt=build_system_prompt(user_message, safe_history),
+        llm = get_llm()
+        source_facts = build_knowledge_context(user_message, safe_history)
+        fact_ids = llm.select_relevant_facts(
+            source_facts=source_facts,
             user_message=user_message,
             conversation_history=safe_history,
-            detailed_request=_is_detailed_request(user_message),
-        ))
-        if _URL_PATTERN.search(response) or _MARKDOWN_LINK_PATTERN.search(response):
-            return _project_links_response(project_ids)
-        if _STRUCTURED_ANSWER_PATTERN.search(response) or _META_AVAILABILITY_PATTERN.search(response):
-            return fallback_response(user_message, safe_history)
-        return response
+        )
+        available_facts = {
+            match.group(1): (match.group(2), match.group(3), match.group(4).strip())
+            for line in source_facts.splitlines()
+            if (match := re.match(r"\[(F\d+)\]\s+(.+?)\s+—\s+([^:]+):\s+(.+)", line))
+        }
+        selected_facts = []
+        seen = set()
+        for fact_id in fact_ids[:4]:
+            fact = available_facts.get(fact_id)
+            if fact and fact_id not in seen:
+                project_title, label, value = fact
+                if label == "Technologies":
+                    value = f"Technologies: {value}"
+                selected_facts.append((project_title, value))
+                seen.add(fact_id)
+        if selected_facts:
+            grouped = {}
+            for title, value in selected_facts:
+                grouped.setdefault(title, []).append(value)
+            if len(grouped) == 1:
+                return "\n\n".join(next(iter(grouped.values())))
+            return "\n\n".join(
+                f"{title}\n\n" + "\n\n".join(values)
+                for title, values in grouped.items()
+            )
+        if project_ids:
+            title = PROJECTS[project_ids[0]]["title"]
+            return f"I don't have that specific detail about {title}. Ask me about its documented features, technology, or contribution."
+        return PROJECT_SCOPE_RESPONSE
     except Exception:
         logging.exception("LLM request failed")
         fallback = fallback_response(user_message, safe_history)
@@ -271,26 +249,6 @@ def sanitize_conversation_history(conversation_history: list | None) -> list:
         if content:
             safe_history.append({"role": role, "content": content[:4000]})
     return safe_history
-
-
-def _is_detailed_request(question: str) -> bool:
-    return bool(re.search(r"\b(in detail|detailed|deep dive|step by step|thoroughly|comprehensive)\b", question, re.I))
-
-
-def _is_summary_question(question: str) -> bool:
-    return bool(
-        re.match(r"\s*(?:tell me about|what is|what's|explain|describe|what does)\b", question, re.I)
-        and not _project_fields_for_question(question)
-        and not _is_detailed_request(question)
-    )
-
-
-def clean_response(response: str) -> str:
-    if not isinstance(response, str) or not response.strip():
-        return "I couldn't generate a response right now."
-    if _INTERNAL_SOURCE_PATTERN.search(response):
-        return "I don't know that detail."
-    return response.strip()
 
 
 def _specific_project_answer(project: dict, question: str) -> str:

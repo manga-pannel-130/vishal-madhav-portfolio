@@ -51,21 +51,21 @@ class KnowledgeModelTests(unittest.TestCase):
 
 
 class ContextSelectionTests(unittest.TestCase):
-    def test_nonproject_questions_receive_no_profile_context(self):
+    def test_ambiguous_questions_get_full_facts_and_scope_prompt(self):
         context = chatbot.build_knowledge_context("Tell me more about yourself")
-        self.assertEqual(context, "")
-        self.assertNotIn("=== SkillSense ===", context)
-        self.assertNotIn("=== Cryptera2k26 ===", context)
+        self.assertIn("SkillSense", context)
+        self.assertIn("Cryptera2k26", context)
+        self.assertIn("[F1]", context)
 
     def test_project_question_selects_only_that_project(self):
         context = chatbot.build_knowledge_context("What is MaDev?")
-        self.assertIn("=== MaDev ===", context)
-        self.assertNotIn("=== SkillSense ===", context)
+        self.assertIn("MaDev —", context)
+        self.assertNotIn("SkillSense —", context)
         self.assertNotIn("=== Madventure ===", context)
 
     def test_project_context_never_includes_direct_links(self):
         context = chatbot.build_knowledge_context("Tell me about Recover AI")
-        self.assertIn("=== Recover AI ===", context)
+        self.assertIn("Recover AI —", context)
         self.assertNotIn("https://", context)
         self.assertNotIn("github.com", context.casefold())
 
@@ -74,7 +74,7 @@ class ContextSelectionTests(unittest.TestCase):
         self.assertIn("TEAM", contribution)
         self.assertIn("mock-interview model", contribution)
         alias = chatbot.build_knowledge_context("What is HAD?")
-        self.assertIn("=== Agentic CAD ===", alias)
+        self.assertIn("Agentic CAD —", alias)
         self.assertNotIn("Project ID:", alias)
 
     def test_broad_and_current_project_selection(self):
@@ -92,15 +92,15 @@ class ContextSelectionTests(unittest.TestCase):
             {"role": "assistant", "content": "MaDev is an Omarchy theme."},
         ]
         context = chatbot.build_knowledge_context("What technologies did you use?", history)
-        self.assertIn("=== MaDev ===", context)
-        self.assertNotIn("=== ZentroMart ===", context)
+        self.assertIn("MaDev — Technologies:", context)
+        self.assertNotIn("ZentroMart —", context)
         self.assertEqual(chatbot.select_project_ids("What technologies did you use?", history), ["madev"])
         interrupted = history + [{"role": "user", "content": "Tell me about ZentroMart."}]
         self.assertEqual(chatbot.select_project_ids("What technologies did you use?", interrupted), ["zentromart"])
 
     def test_empty_values_are_not_in_prompt_and_missing_technology_is_direct(self):
         context = chatbot.build_knowledge_context("What technologies did you use for MadReads?")
-        self.assertIn("=== MadReads ===", context)
+        self.assertIn("MadReads —", context)
         self.assertNotIn("Technologies:", context)
         self.assertNotIn("None", context)
         self.assertIn("I don't know which technologies", chatbot.fallback_response("What technologies did you use for MadReads?"))
@@ -124,88 +124,113 @@ class ContextSelectionTests(unittest.TestCase):
         self.assertEqual(website, answer)
         self.assertIn("bottom", no_project)
 
-    def test_summary_questions_use_multiple_known_facts_without_llm(self):
-        with patch.object(chatbot, "get_llm") as get_llm:
-            answer = chatbot.get_response("Tell me about Recover AI.")
-        get_llm.assert_not_called()
-        self.assertIn(PROJECTS["recoverai"]["overview"], answer)
-        self.assertIn(PROJECTS["recoverai"]["technical"], answer)
-        self.assertIn(PROJECTS["recoverai"]["my_contribution"], answer)
-        self.assertIn("LangGraph", chatbot.build_knowledge_context("Tell me about Recover AI"))
-        self.assertNotIn("project ID", answer.casefold())
-        self.assertNotIn("available about", answer.casefold())
+    def test_open_ended_project_question_uses_llm_to_select_grounded_facts(self):
+        class FakeLLM:
+            def __init__(self):
+                self.kwargs = None
+
+            def select_relevant_facts(self, **kwargs):
+                self.kwargs = kwargs
+                match = re.search(r"\[(F\d+)\].*Technical information:.*LangGraph", kwargs["source_facts"])
+                return [match.group(1)] if match else []
+
+        fake = FakeLLM()
+        with patch.object(chatbot, "get_llm", return_value=fake):
+            answer = chatbot.get_response("How is the diagnosis coordinated in Recover AI?")
+        self.assertIn("LangGraph", answer)
+        self.assertIn(PROJECTS["recoverai"]["overview"], fake.kwargs["source_facts"])
+        self.assertIn(PROJECTS["recoverai"]["technical"], fake.kwargs["source_facts"])
+        self.assertIn(PROJECTS["recoverai"]["my_contribution"], fake.kwargs["source_facts"])
+        self.assertEqual(fake.kwargs["user_message"], "How is the diagnosis coordinated in Recover AI?")
 
     def test_tell_me_more_follow_up_gets_all_project_facts_and_history(self):
         class FakeLLM:
             def __init__(self):
                 self.kwargs = None
 
-            def generate_response(self, **kwargs):
+            def select_relevant_facts(self, **kwargs):
                 self.kwargs = kwargs
-                return "It uses a deterministic baseline when optional AI diagnosis is unavailable."
+                return re.findall(r"\[(F\d+)\].*Technologies:", kwargs["source_facts"])
 
         fake = FakeLLM()
         history = [
             {"role": "user", "content": "Tell me about Recover AI."},
-            {"role": "assistant", "content": PROJECTS["recoverai"]["overview"]},
+            {"role": "assistant", "content": PROJECTS["recoverai"]["technical"]},
         ]
         with patch.object(chatbot, "get_llm", return_value=fake):
             answer = chatbot.get_response("Tell me more about that.", history)
-        self.assertIn("deterministic baseline", answer)
-        self.assertIn("LangGraph", fake.kwargs["system_prompt"])
-        self.assertIn("payment gateway", fake.kwargs["system_prompt"])
+        self.assertIn("Technologies: React", answer)
+        self.assertNotIn("deterministic baseline", answer)
+        self.assertIn("LangGraph", fake.kwargs["source_facts"])
+        self.assertIn("payment gateway", fake.kwargs["source_facts"])
         self.assertEqual(fake.kwargs["conversation_history"], history)
 
-    def test_model_urls_and_internal_source_references_are_not_returned(self):
+    def test_selected_answer_uses_only_exact_source_facts(self):
         class FakeLLM:
-            def __init__(self, response):
-                self.response = response
-            def generate_response(self, **kwargs):
-                return self.response
+            def select_relevant_facts(self, **kwargs):
+                matches = re.findall(r"\[(F\d+)\].*?(?:Overview|Technical information):", kwargs["source_facts"])
+                return matches
 
         question = "Explain Recover AI's payment flow in detail."
-        with patch.object(chatbot, "get_llm", return_value=FakeLLM("Visit https://example.com for the demo.")):
-            linked = chatbot.get_response(question)
-        with patch.object(chatbot, "get_llm", return_value=FakeLLM("[Open the demo](https://example.com)")):
-            markdown_link = chatbot.get_response(question)
-        with patch.object(chatbot, "get_llm", return_value=FakeLLM("That isn't in my knowledge base.")):
-            internal = chatbot.get_response(question)
-        self.assertEqual(linked, "Please check the bottom of the Recover AI project page for its links.")
-        self.assertEqual(markdown_link, linked)
-        self.assertEqual(internal, "I don't know that detail.")
-        self.assertNotIn("http", linked.casefold())
-        self.assertNotIn("knowledge base", internal.casefold())
-
-    def test_structured_model_dump_is_replaced_with_grounded_project_details(self):
-        class FakeLLM:
-            def generate_response(self, **kwargs):
-                return (
-                    "Recover AI (project ID: recoverai) is a Razorpay hackathon entry.\n"
-                    "Purpose — It is a payment-recovery agent.\n"
-                    "Key features\nAnalyzes failed payments.\nStatus — Completed.\n"
-                    "That's the extent of information available about Recover AI."
-                )
-
         with patch.object(chatbot, "get_llm", return_value=FakeLLM()):
-            answer = chatbot.get_response("Explain the Recover AI workflow in detail.")
+            answer = chatbot.get_response(question)
         self.assertIn(PROJECTS["recoverai"]["overview"], answer)
         self.assertIn(PROJECTS["recoverai"]["technical"], answer)
-        self.assertNotIn("project ID", answer.casefold())
-        self.assertNotIn("available about", answer.casefold())
+        self.assertNotIn("https://", answer)
+
+    def test_common_technology_names_are_not_mistaken_for_urls(self):
+        class FakeLLM:
+            def select_relevant_facts(self, **kwargs):
+                return re.findall(r"\[(F\d+)\].*Technologies:", kwargs["source_facts"])
+
+        with patch.object(chatbot, "get_llm", return_value=FakeLLM()):
+            answer = chatbot.get_response("Explain the Recover AI stack in detail.")
+        self.assertIn("Node.js", answer)
+        self.assertIn("LangGraph", answer)
+        self.assertNotIn("project page for its links", answer)
+
+    def test_unknown_fact_ids_cannot_inject_model_generated_answer_text(self):
+        class FakeLLM:
+            def select_relevant_facts(self, **kwargs):
+                return ["F999"]
+
+        with patch.object(chatbot, "get_llm", return_value=FakeLLM()):
+            answer = chatbot.get_response("Tell me about Recover AI.")
+        self.assertIn("I don't have that specific detail", answer)
+        self.assertNotIn("Tell me about Recover AI", answer)
+
+    def test_unanticipated_project_question_reaches_llm_without_intent_rule(self):
+        class FakeLLM:
+            def __init__(self):
+                self.kwargs = None
+
+            def select_relevant_facts(self, **kwargs):
+                self.kwargs = kwargs
+                match = re.search(r"\[(F\d+)\].*Overview:.*synthetic customer and payment records", kwargs["source_facts"])
+                return [match.group(1)] if match else []
+
+        fake = FakeLLM()
+        question = "What happens behind the scenes when a payment fails in Recover AI?"
+        with patch.object(chatbot, "get_llm", return_value=fake):
+            answer = chatbot.get_response(question)
+        self.assertIn("synthetic customer and payment records", answer)
+        self.assertEqual(fake.kwargs["user_message"], question)
+        self.assertIn("LangGraph", fake.kwargs["source_facts"])
 
     def test_request_passes_selected_context_and_existing_history(self):
         class FakeLLM:
             def __init__(self):
                 self.kwargs = None
-            def generate_response(self, **kwargs):
+            def select_relevant_facts(self, **kwargs):
                 self.kwargs = kwargs
-                return "A concise answer."
+                return re.findall(r"\[(F\d+)\].*Technologies:", kwargs["source_facts"])
         fake = FakeLLM()
         history = [{"role": "user", "content": "Tell me about MaDev"}]
         with patch.object(chatbot, "get_llm", return_value=fake):
-            self.assertEqual(chatbot.get_response("What technologies did you use?", history), "A concise answer.")
-        self.assertIn("=== MaDev ===", fake.kwargs["system_prompt"])
-        self.assertNotIn("=== SkillSense ===", fake.kwargs["system_prompt"])
+            answer = chatbot.get_response("What technologies did you use?", history)
+        self.assertIn("Omarchy, Hyprland, Whimsy, Fastfetch", answer)
+        self.assertIn("MaDev — Technologies:", fake.kwargs["source_facts"])
+        self.assertNotIn("SkillSense —", fake.kwargs["source_facts"])
         self.assertEqual(fake.kwargs["conversation_history"], history)
 
     def test_llm_failure_uses_question_relevant_fallback(self):
@@ -383,7 +408,7 @@ class TemplateAndRouteTests(unittest.TestCase):
         self.assertIn("response", response.get_json())
 
 
-class LLMResponseLimitTests(unittest.TestCase):
+class LLMFactSelectionTests(unittest.TestCase):
     def test_api_key_is_passed_to_groq_client(self):
         with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}):
             with patch("backend.llm.Groq") as groq:
@@ -395,30 +420,37 @@ class LLMResponseLimitTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Copy .env.example to .env"):
                 LLMClient()
 
-    def invoke(self, *, detailed, finish_reason="stop"):
+    def make_client(self, content):
         calls = {}
-        choice = SimpleNamespace(message=SimpleNamespace(content="Answer."), finish_reason=finish_reason)
+        choice = SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")
         response = SimpleNamespace(choices=[choice])
         completions = SimpleNamespace(create=lambda **kwargs: calls.update(kwargs) or response)
         client = LLMClient.__new__(LLMClient)
         client.client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
         client.model = "test-model"
-        result = client.generate_response("context", "question", detailed_request=detailed)
-        return calls, result
+        return client, calls
 
-    def test_default_and_detailed_completion_limits(self):
-        default, _ = self.invoke(detailed=False)
-        detailed, _ = self.invoke(detailed=True)
-        self.assertEqual(default["max_completion_tokens"], 700)
-        self.assertEqual(detailed["max_completion_tokens"], 1400)
+    def test_groq_selects_json_fact_ids(self):
+        client, calls = self.make_client('{"fact_ids":["F1","F3"]}')
+        result = client.select_relevant_facts(
+            source_facts="[F1] Recover AI — Overview: Retries are bounded.\n[F3] Recover AI — Technical information: Optional Groq recommendations.",
+            user_message="Does Recover AI use Groq?",
+            conversation_history=[],
+        )
+        self.assertEqual(result, ["F1", "F3"])
+        self.assertEqual(calls["temperature"], 0)
+        self.assertEqual(calls["max_completion_tokens"], 300)
+        self.assertIn("only valid JSON", calls["messages"][0]["content"])
+        self.assertIn("Groq", calls["messages"][0]["content"])
+        self.assertIn("conversation_history", calls["messages"][1]["content"])
 
-    def test_length_finish_reason_gets_a_continuation_prompt(self):
-        _, result = self.invoke(detailed=False, finish_reason="length")
-        self.assertIn("continue", result)
-
-    def test_length_budget_tracks_explicit_detail_request(self):
-        self.assertTrue(chatbot._is_detailed_request("Explain it in detail"))
-        self.assertFalse(chatbot._is_detailed_request("What is MaDev?"))
+    def test_invalid_groq_fact_selection_is_an_error(self):
+        client, _ = self.make_client('{"answer":"Recover AI is a payment platform."}')
+        with self.assertRaisesRegex(ValueError, "invalid fact-selection"):
+            client.select_relevant_facts(
+                source_facts="[F1] Recover AI — Overview: A payment simulation.",
+                user_message="What is Recover AI?",
+            )
 
 
 if __name__ == "__main__":
